@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Plataforma EAD Pro</title>
+    <style>
+        :root { --primary: #2c3e50; --secondary: #27ae60; --danger: #e74c3c; --bg: #f4f7f6; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); margin: 0; padding: 20px; }
+        .container { max-width: 900px; margin: 0 auto; }
+        
+        /* Telas */
+        .screen { display: none; }
+        .active { display: block; }
+
+        /* Login Box */
+        .login-box { background: white; padding: 40px; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center; max-width: 400px; margin: 100px auto; }
+        
+        /* Estilos Gerais */
+        input, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        button { cursor: pointer; border: none; border-radius: 6px; font-weight: bold; transition: 0.3s; padding: 10px 20px; }
+        .btn-main { background: var(--secondary); color: white; width: 100%; }
+        .btn-del { background: var(--danger); color: white; padding: 5px 10px; font-size: 0.8em; }
+        .btn-edit { background: #f39c12; color: white; padding: 5px 10px; font-size: 0.8em; margin-right: 5px; }
+
+        /* Estrutura de Cursos */
+        .curso-card { background: white; border-radius: 8px; margin-bottom: 15px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); overflow: hidden; }
+        .curso-header { background: var(--primary); color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+        .curso-body { display: none; padding: 20px; border-top: 1px solid #eee; }
+
+        /* Aulas */
+        .aula-item { border: 1px solid #eee; margin-top: 10px; border-radius: 6px; }
+        .aula-header { background: #f8f9fa; padding: 12px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+        .aula-content { display: none; padding: 15px; }
+
+        /* Editor de Anotações */
+        .anotacao-area { background: #fffde7; padding: 10px; border-left: 4px solid #f1c40f; margin-top: 10px; position: relative; }
+        .edit-mode { display: none; }
+
+        .video-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-bottom: 15px; }
+        .video-wrapper { position: relative; padding-bottom: 56.25%; height: 0; background: #000; border-radius: 4px; overflow: hidden; }
+        .video-wrapper iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+        
+        .show { display: block !important; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="screen-login" class="screen active">
+        <div class="login-box">
+            <h2>Área do Aluno</h2>
+            <input type="email" id="userEmail" placeholder="Seu E-mail">
+            <input type="password" id="userPass" placeholder="Sua Senha">
+            <button class="btn-main" onclick="autenticar()">Entrar / Cadastrar</button>
+            <p style="font-size: 0.8em; color: #666; margin-top: 15px;">Os dados serão salvos neste navegador.</p>
+        </div>
+    </div>
+
+    <div id="screen-app" class="screen">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2 id="welcome-msg">Meus Cursos</h2>
+            <button onclick="logout()" style="background:#95a5a6; color:white">Sair</button>
+        </div>
+
+        <div style="background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px;">
+            <h3>+ Adicionar Novo Curso</h3>
+            <input type="text" id="newCursoNome" placeholder="Nome do Curso">
+            <textarea id="newCursoDesc" placeholder="Descrição"></textarea>
+            <button class="btn-main" onclick="criarCurso()">Criar Curso</button>
+        </div>
+
+        <div id="listaCursos"></div>
+    </div>
+</div>
+
+<script>
+    let currentUser = null;
+    let db = JSON.parse(localStorage.getItem('ead_db')) || {};
+
+    // --- SISTEMA DE LOGIN ---
+    function autenticar() {
+        const email = document.getElementById('userEmail').value;
+        const pass = document.getElementById('userPass').value;
+        if(!email || !pass) return alert("Preencha tudo!");
+
+        if(!db[email]) {
+            db[email] = { password: pass, cursos: [] };
+            saveDB();
+        } else if(db[email].password !== pass) {
+            return alert("Senha incorreta!");
+        }
+
+        currentUser = email;
+        document.getElementById('welcome-msg').innerText = `Cursos de: ${email}`;
+        navegar('screen-app');
+        renderizarCursos();
+    }
+
+    function logout() { currentUser = null; navegar('screen-login'); }
+    function navegar(id) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+    }
+    function saveDB() { localStorage.setItem('ead_db', JSON.stringify(db)); }
+
+    // --- GESTÃO DE CURSOS ---
+    function criarCurso() {
+        const nome = document.getElementById('newCursoNome').value;
+        const desc = document.getElementById('newCursoDesc').value;
+        if(!nome) return;
+
+        db[currentUser].cursos.push({ id: Date.now(), nome, desc, aulas: [] });
+        saveDB();
+        renderizarCursos();
+        document.getElementById('newCursoNome').value = '';
+        document.getElementById('newCursoDesc').value = '';
+    }
+
+    function excluirCurso(id) {
+        if(!confirm("Excluir curso e todas as aulas?")) return;
+        db[currentUser].cursos = db[currentUser].cursos.filter(c => c.id !== id);
+        saveDB();
+        renderizarCursos();
+    }
+
+    // --- GESTÃO DE AULAS ---
+    function criarAula(cursoId, btn) {
+        const p = btn.parentElement;
+        const titulo = p.querySelector('.in-tit').value;
+        const links = p.querySelector('.in-link').value;
+        const notas = p.querySelector('.in-not').value;
+
+        if(!titulo) return;
+
+        const curso = db[currentUser].cursos.find(c => c.id === cursoId);
+        curso.aulas.push({ id: Date.now(), titulo, links, notas });
+        saveDB();
+        renderizarCursos();
+    }
+
+    function excluirAula(cursoId, aulaId) {
+        const curso = db[currentUser].cursos.find(c => c.id === cursoId);
+        curso.aulas = curso.aulas.filter(a => a.id !== aulaId);
+        saveDB();
+        renderizarCursos();
+    }
+
+    // --- EDIÇÃO DE ANOTAÇÕES ---
+    function salvarEdicao(cursoId, aulaId, novaNota) {
+        const curso = db[currentUser].cursos.find(c => c.id === cursoId);
+        const aula = curso.aulas.find(a => a.id === aulaId);
+        aula.notas = novaNota;
+        saveDB();
+        renderizarCursos();
+    }
+
+    // --- RENDERIZAÇÃO ---
+    function renderizarCursos() {
+        const container = document.getElementById('listaCursos');
+        container.innerHTML = '';
+
+        db[currentUser].cursos.forEach(curso => {
+            const div = document.createElement('div');
+            div.className = 'curso-card';
+            div.innerHTML = `
+                <div class="curso-header" onclick="this.nextElementSibling.classList.toggle('show')">
+                    <span><strong>${curso.nome}</strong></span>
+                    <button class="btn-del" onclick="excluirCurso(${curso.id})">Excluir Curso</button>
+                </div>
+                <div class="curso-body">
+                    <p>${curso.desc}</p>
+                    <div style="background:#f0f0f0; padding:15px; border-radius:8px; margin-bottom:20px;">
+                        <h4>+ Nova Aula</h4>
+                        <input type="text" placeholder="Título" class="in-tit">
+                        <textarea placeholder="Links dos vídeos (um por linha)" class="in-link"></textarea>
+                        <textarea placeholder="Anotações" class="in-not"></textarea>
+                        <button class="btn-main" onclick="criarAula(${curso.id}, this)">Adicionar Aula</button>
+                    </div>
+                    <div class="aulas-lista">${renderAulas(curso)}</div>
+                </div>
+            `;
+            container.appendChild(div);
+        });
+    }
+
+    function renderAulas(curso) {
+        return curso.aulas.map(aula => {
+            const videosHtml = processarVideos(aula.links);
+            return `
+                <div class="aula-item">
+                    <div class="aula-header" onclick="this.nextElementSibling.classList.toggle('show')">
+                        <span>▶ ${aula.titulo}</span>
+                        <button class="btn-del" onclick="excluirAula(${curso.id}, ${aula.id})">Excluir Aula</button>
+                    </div>
+                    <div class="aula-content">
+                        <div class="video-grid">${videosHtml}</div>
+                        <div class="anotacao-area">
+                            <strong>Anotações:</strong>
+                            <div id="view-${aula.id}">${aula.notas.replace(/\n/g, '<br>')}</div>
+                            <textarea id="edit-${aula.id}" class="edit-mode">${aula.notas}</textarea>
+                            <div style="margin-top:10px">
+                                <button class="btn-edit" id="btn-e-${aula.id}" onclick="toggleEdit(${aula.id})">Editar Notas</button>
+                                <button class="btn-main edit-mode" id="btn-s-${aula.id}" style="width:auto; background:var(--secondary)" 
+                                    onclick="salvarEdicao(${curso.id}, ${aula.id}, document.getElementById('edit-${aula.id}').value)">Salvar</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function processarVideos(links) {
+        if(!links) return '';
+        return links.split(/\n|,/).map(url => {
+            url = url.trim();
+            if(!url) return '';
+            if(url.includes('youtube.com') || url.includes('youtu.be')) {
+                const id = url.includes('v=') ? url.split('v=')[1].split('&')[0] : url.split('/').pop();
+                return `<div class="video-wrapper"><iframe src="https://www.youtube.com/embed/${id}" allowfullscreen></iframe></div>`;
+            }
+            return `<a href="${url}" target="_blank" class="btn-video" style="display:block">🔗 Ver vídeo externo</a>`;
+        }).join('');
+    }
+
+    function toggleEdit(id) {
+        document.getElementById(`view-${id}`).classList.toggle('edit-mode');
+        document.getElementById(`edit-${id}`).classList.toggle('show');
+        document.getElementById(`btn-e-${id}`).classList.toggle('edit-mode');
+        document.getElementById(`btn-s-${id}`).classList.toggle('show');
+    }
+</script>
+
+</body>
+</html>
