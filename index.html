@@ -2,188 +2,147 @@
 <html lang="pt-br">
 <head>
     <meta charset="UTF-8">
-    <title>EAD - Corrigido</title>
+    <title>EAD Cloud - Funciona em Todo Lugar</title>
+    <script type="module">
+      // Import the functions you need from the SDKs you need
+      import { initializeApp } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js";
+      import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-analytics.js";
+      // TODO: Add SDKs for Firebase products that you want to use
+      // https://firebase.google.com/docs/web/setup#available-libraries
+
+      // Your web app's Firebase configuration
+      // For Firebase JS SDK v7.20.0 and later, measurementId is optional
+      const firebaseConfig = {
+    apiKey: "AIzaSyDrtKxop2tBVDKixktqUZThqWam8c7SKBc",
+    authDomain: "minhaplataformaead-b1899.firebaseapp.com",
+    databaseURL: "https://minhaplataformaead-b1899-default-rtdb.firebaseio.com",
+    projectId: "minhaplataformaead-b1899",
+    storageBucket: "minhaplataformaead-b1899.firebasestorage.app",
+    messagingSenderId: "144402440153",
+    appId: "1:144402440153:web:59eeb01fd613b86caa03c8",
+    measurementId: "G-S30H8YL566"
+  };
+
+      // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const analytics = getAnalytics(app);
+
+
+        // --- LÓGICA DO APP ---
+        window.login = function() {
+            const email = document.getElementById('email').value.replace(/\./g, '_'); // Firebase não aceita pontos em chaves
+            const pass = document.getElementById('pass').value;
+            if(!email || !pass) return alert("Preencha os campos!");
+
+            localStorage.setItem('ead_user', email);
+            location.reload();
+        }
+
+        const user = localStorage.getItem('ead_user');
+        if(user) {
+            document.getElementById('screen-login').style.display = 'none';
+            document.getElementById('screen-app').style.display = 'block';
+            carregarCursos();
+        }
+
+        window.addCurso = function() {
+            const nome = document.getElementById('c-nome').value;
+            const desc = document.getElementById('c-desc').value;
+            if(!nome) return;
+
+            const cursoRef = ref(db, `users/${user}/cursos/`);
+            push(cursoRef, { nome, desc, aulas: {} });
+            document.getElementById('c-nome').value = '';
+            document.getElementById('c-desc').value = '';
+        }
+
+        window.addAula = function(cursoId) {
+            const tit = document.querySelector(`.tit-${cursoId}`).value;
+            const link = document.querySelector(`.link-${cursoId}`).value;
+            const notas = document.querySelector(`.not-${cursoId}`).value;
+
+            const aulaRef = ref(db, `users/${user}/cursos/${cursoId}/aulas`);
+            push(aulaRef, { tit, link, notas });
+        }
+
+        window.delCurso = (id) => remove(ref(db, `users/${user}/cursos/${id}`));
+        window.logout = () => { localStorage.removeItem('ead_user'); location.reload(); };
+
+        function carregarCursos() {
+            const cursosRef = ref(db, `users/${user}/cursos`);
+            onValue(cursosRef, (snapshot) => {
+                const data = snapshot.val();
+                const container = document.getElementById('lista-cursos');
+                container.innerHTML = '';
+                
+                for(let id in data) {
+                    const curso = data[id];
+                    const div = document.createElement('div');
+                    div.className = 'card';
+                    div.innerHTML = `
+                        <div class="header" onclick="toggle('${id}')"><strong>+ ${curso.nome}</strong></div>
+                        <div id="content-${id}" class="hidden">
+                            <p>${curso.desc}</p>
+                            <button onclick="delCurso('${id}')" style="color:red">Excluir Curso</button>
+                            <div class="form-aula">
+                                <input class="tit-${id}" placeholder="Título da Aula">
+                                <textarea class="link-${id}" placeholder="Links (YouTube)"></textarea>
+                                <textarea class="not-${id}" placeholder="Anotações"></textarea>
+                                <button onclick="addAula('${id}')">Adicionar Aula</button>
+                            </div>
+                            <div id="aulas-${id}"></div>
+                        </div>
+                    `;
+                    container.appendChild(div);
+                    renderAulas(id, curso.aulas);
+                }
+            });
+        }
+
+        function renderAulas(cursoId, aulas) {
+            const container = document.getElementById(`aulas-${cursoId}`);
+            for(let id in aulas) {
+                const aula = aulas[id];
+                const item = document.createElement('div');
+                item.className = 'aula';
+                item.innerHTML = `<strong>▶ ${aula.tit}</strong><br><small>${aula.notas}</small>`;
+                container.appendChild(item);
+            }
+        }
+
+        window.toggle = (id) => document.getElementById(`content-${id}`).classList.toggle('hidden');
+    </script>
     <style>
-        :root { --primary: #2c3e50; --secondary: #27ae60; --bg: #f4f7f6; }
-        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); padding: 20px; }
-        .container { max-width: 800px; margin: 0 auto; }
-        .screen { display: none; }
-        .active { display: block; }
-        .card { background: white; padding: 20px; border-radius: 8px; margin-bottom: 20px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
-        input, textarea { width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
-        button { cursor: pointer; padding: 10px; border: none; border-radius: 4px; font-weight: bold; }
-        .btn-add { background: var(--secondary); color: white; width: 100%; }
-        .curso-item { background: white; border: 1px solid #ddd; margin-bottom: 10px; border-radius: 5px; }
-        .curso-header { background: var(--primary); color: white; padding: 15px; cursor: pointer; display: flex; justify-content: space-between; }
-        .aula-item { border: 1px solid #eee; margin: 10px; border-radius: 4px; background: #fff; }
-        .aula-header { padding: 10px; background: #f9f9f9; cursor: pointer; display: flex; justify-content: space-between; }
+        body { font-family: sans-serif; background: #eee; padding: 20px; }
+        .card { background: white; padding: 15px; margin-bottom: 10px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
         .hidden { display: none; }
-        .show { display: block !important; }
-        .video-wrapper { position: relative; padding-bottom: 56.25%; height: 0; margin-bottom: 10px; background: #000; }
-        .video-wrapper iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0; }
+        .header { cursor: pointer; color: #2c3e50; font-size: 1.2em; }
+        .form-aula { background: #f9f9f9; padding: 10px; margin-top: 10px; border-radius: 5px; }
+        input, textarea { width: 100%; margin: 5px 0; padding: 8px; box-sizing: border-box; }
+        .aula { padding: 10px; border-top: 1px solid #eee; margin-top: 5px; }
     </style>
 </head>
 <body>
 
-<div class="container">
-    <div id="screen-login" class="screen active">
-        <div class="card" style="max-width: 400px; margin: 100px auto; text-align: center;">
-            <h2>Login / Cadastro</h2>
-            <input type="email" id="email" placeholder="E-mail">
-            <input type="password" id="pass" placeholder="Senha">
-            <button class="btn-add" onclick="login()">Entrar</button>
-        </div>
-    </div>
-
-    <div id="screen-app" class="screen">
-        <div style="display:flex; justify-content: space-between; align-items: center;">
-            <h2 id="user-title">Meus Cursos</h2>
-            <button onclick="logout()" style="background:#e74c3c; color:white">Sair</button>
-        </div>
-
-        <div class="card">
-            <h3>Novo Curso</h3>
-            <input type="text" id="c-nome" placeholder="Nome do Curso">
-            <textarea id="c-desc" placeholder="Descrição"></textarea>
-            <button class="btn-add" onclick="addCurso()">Criar Curso</button>
-        </div>
-
-        <div id="lista-cursos"></div>
+<div id="screen-login">
+    <div class="card" style="max-width:300px; margin: 100px auto;">
+        <h3>Acessar Cloud</h3>
+        <input type="email" id="email" placeholder="E-mail">
+        <input type="password" id="pass" placeholder="Senha">
+        <button onclick="login()">Entrar</button>
     </div>
 </div>
 
-<script>
-    let db = JSON.parse(localStorage.getItem('ead_data')) || {};
-    let userLogado = localStorage.getItem('ead_user') || null;
+<div id="screen-app" style="display:none">
+    <button onclick="logout()">Sair</button>
+    <div class="card">
+        <h3>Novo Curso</h3>
+        <input id="c-nome" placeholder="Nome do Curso">
+        <textarea id="c-desc" placeholder="Descrição"></textarea>
+        <button onclick="addCurso()">Criar</button>
+    </div>
+    <div id="lista-cursos"></div>
+</div>
 
-    // Inicialização
-    if(userLogado) {
-        document.getElementById('user-title').innerText = "Cursos de: " + userLogado;
-        showScreen('screen-app');
-        render();
-    }
-
-    function showScreen(id) {
-        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-        document.getElementById(id).classList.add('active');
-    }
-
-    function login() {
-        const email = document.getElementById('email').value;
-        const pass = document.getElementById('pass').value;
-        if(!email || !pass) return alert("Preencha tudo");
-
-        if(!db[email]) db[email] = { pass: pass, cursos: [] };
-        if(db[email].pass !== pass) return alert("Senha errada");
-
-        userLogado = email;
-        localStorage.setItem('ead_user', email);
-        save();
-        showScreen('screen-app');
-        render();
-    }
-
-    function logout() {
-        localStorage.removeItem('ead_user');
-        location.reload();
-    }
-
-    function save() {
-        localStorage.setItem('ead_data', JSON.stringify(db));
-    }
-
-    function addCurso() {
-        const nome = document.getElementById('c-nome').value;
-        const desc = document.getElementById('c-desc').value;
-        if(!nome) return;
-
-        db[userLogado].cursos.push({ id: Date.now(), nome, desc, aulas: [] });
-        save();
-        render();
-        document.getElementById('c-nome').value = '';
-        document.getElementById('c-desc').value = '';
-    }
-
-    function addAula(cursoId, btn) {
-        const p = btn.parentElement;
-        const tit = p.querySelector('.a-tit').value;
-        const link = p.querySelector('.a-link').value;
-        const notas = p.querySelector('.a-not').value;
-
-        const curso = db[userLogado].cursos.find(c => c.id === cursoId);
-        curso.aulas.push({ id: Date.now(), tit, link, notas });
-        save();
-        render();
-    }
-
-    function deleteCurso(id) {
-        if(!confirm("Excluir?")) return;
-        db[userLogado].cursos = db[userLogado].cursos.filter(c => c.id !== id);
-        save();
-        render();
-    }
-
-    function saveNotas(cursoId, aulaId, textarea) {
-        const curso = db[userLogado].cursos.find(c => c.id === cursoId);
-        const aula = curso.aulas.find(a => a.id === aulaId);
-        aula.notas = textarea.value;
-        save();
-        alert("Anotações salvas!");
-    }
-
-    function render() {
-        const container = document.getElementById('lista-cursos');
-        container.innerHTML = '';
-        
-        db[userLogado].cursos.forEach(curso => {
-            const div = document.createElement('div');
-            div.className = 'curso-item';
-            div.innerHTML = `
-                <div class="curso-header">
-                    <span onclick="this.parentElement.nextElementSibling.classList.toggle('hidden')">+ ${curso.nome}</span>
-                    <button onclick="deleteCurso(${curso.id})" style="background:red; color:white; font-size:10px">X</button>
-                </div>
-                <div class="hidden" style="padding:15px">
-                    <p><strong>Descrição:</strong> ${curso.desc}</p>
-                    <div class="card" style="background:#f0f0f0">
-                        <input type="text" class="a-tit" placeholder="Título da Aula">
-                        <textarea class="a-link" placeholder="Links dos vídeos (um por linha)"></textarea>
-                        <textarea class="a-not" placeholder="Anotações"></textarea>
-                        <button class="btn-add" onclick="addAula(${curso.id}, this)">Adicionar Aula</button>
-                    </div>
-                    <div class="lista-aulas">
-                        ${curso.aulas.map(aula => `
-                            <div class="aula-item">
-                                <div class="aula-header" onclick="this.nextElementSibling.classList.toggle('hidden')">
-                                    <span>▶ ${aula.tit}</span>
-                                </div>
-                                <div class="hidden" style="padding:10px">
-                                    ${renderVideos(aula.link)}
-                                    <strong>Anotações (Editável):</strong>
-                                    <textarea onblur="saveNotas(${curso.id}, ${aula.id}, this)">${aula.notas}</textarea>
-                                    <p style="font-size:10px; color:gray">Clique fora para salvar a nota automaticamente.</p>
-                                </div>
-                            </div>
-                        `).join('')}
-                    </div>
-                </div>
-            `;
-            container.appendChild(div);
-        });
-    }
-
-    function renderVideos(links) {
-        if(!links) return '';
-        return links.split(/\n|,/).map(url => {
-            url = url.trim();
-            if(!url) return '';
-            if(url.includes('youtube.com') || url.includes('youtu.be')) {
-                const id = url.includes('v=') ? url.split('v=')[1].split('&')[0] : url.split('/').pop();
-                return `<div class="video-wrapper"><iframe src="https://www.youtube.com/embed/${id}" allowfullscreen></iframe></div>`;
-            }
-            return `<a href="${url}" target="_blank">🔗 Ver Link</a><br>`;
-        }).join('');
-    }
-</script>
 </body>
 </html>
